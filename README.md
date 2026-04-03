@@ -52,6 +52,10 @@ In the rapidly evolving landscape of cloud computing, human error remains the le
 **Language:** Python 3.10+
 **Standard:** OpenAI-compatible API spec
 
+## 💠 Pre-Requisites
+1. git should be downloaded before hand.
+2. python version 3.13.7 should be downloaded before hand.
+
 ## 💻 Installation & Usage
 1. **Clone the Repository**
 Bash
@@ -62,12 +66,12 @@ Bash
 pip install -r requirements.txt
 pip install "openenv-core[core]>=0.2.1"
 3. **Set Environment Variables**
-Create a .env file or export your Hugging Face credentials:
+Create a .env file and enter your Hugging Face credentials:
 Bash
-export HF_TOKEN="your_huggingface_token"
-export API_BASE_URL="[https://router.huggingface.co/v1](https://router.huggingface.co/v1)"
-export MODEL_NAME="meta-llama/Meta-Llama-3-8B-Instruct"
-4. **Run the Inference Baseline**
+$env:HF_TOKEN="your_huggingface_token"
+$env:API_BASE_URL="https://router.huggingface.co/v1"
+$env:MODEL_NAME="meta-llama/Meta-Llama-3-8B-Instruct"
+5. **Run the Inference Baseline**
 Ensure your HF_TOKEN is set in your environment variables, then run:
 Bash
 python inference.py
