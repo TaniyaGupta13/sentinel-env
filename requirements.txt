@@ -1,0 +1,11 @@
+# Server & Environment
+openenv-core>=0.2.1
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0
+numpy>=1.26.0
+
+# Inference Script Requirements
+openai>=1.0.0
+python-dotenv
+requests>=2.25.0

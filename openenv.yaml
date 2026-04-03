@@ -1,0 +1,23 @@
+name: sentinel-env
+version: 1.0.0
+description: "A professional DevSecOps training environment for autonomous security agents."
+
+# ✅ CRITICAL: This must match your folder structure exactly
+# format: [folder].[file_without_py]:[ClassName]
+entry_point: server.sentinel_env_environment:SentinelEnv
+
+tasks:
+  - id: "easy-lockdown"
+    difficulty: "easy"
+    # Improved description for "Real-World" impact
+    description: "Remediation of public S3 buckets via policy enforcement and bucket-level lockdown."
+    
+  - id: "medium-access"
+    difficulty: "medium"
+    # Focuses on the "Principle of Least Privilege" (PoLP)
+    description: "Identity and Access Management (IAM) privilege de-escalation: Revoking unauthorized admin rights."
+    
+  - id: "hard-breach"
+    difficulty: "hard"
+    # Multi-step incident response
+    description: "Multi-vector incident response: Mitigating an active breach via IP filtering and port security."
