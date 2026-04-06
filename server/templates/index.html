@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Sentinel Env — SOC Dashboard</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;600;700;900&display=swap');
+
+:root {
+  --g: #00ff41;
+  --dg: #00cc33;
+  --r: #ff003c;
+  --y: #ffd700;
+  --b: #00d4ff;
+  --bg: #050505;
+  --glass: rgba(10, 20, 10, 0.55);
+  --border: #1a2a1a;
+  --tx: #7a9a7a;
+  --tb: #c0d8c0;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--g);
+  font-family: 'Share Tech Mono', monospace;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── ANIMATED GRID BACKGROUND ── */
+.grid-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0,255,65,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,65,.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation: gridDrift 20s linear infinite;
+}
+@keyframes gridDrift {
+  from { background-position: 0 0; }
+  to   { background-position: 48px 48px; }
+}
+
+/* ── CRT SCANLINES ── */
+.scanlines {
+  position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 3px,
+    rgba(0,255,65,.012) 3px, rgba(0,255,65,.012) 4px
+  );
+}
+
+/* ── VIGNETTE ── */
+.vignette {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,.7) 100%);
+}
+
+/* ── HEADER ── */
+header {
+  position: sticky; top: 0; z-index: 500;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 32px;
+  background: rgba(5,5,5,.9);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 1.1rem; font-weight: 900;
+  letter-spacing: 6px;
+  color: var(--g);
+  text-shadow: 0 0 20px var(--g), 0 0 40px rgba(0,255,65,.3);
+}
+.logo em { color: var(--r); font-style: normal; }
+.logo-sub { font-size: .55rem; color: var(--tx); letter-spacing: 5px; margin-top: 3px; }
+.hdr-right { display: flex; align-items: center; gap: 20px; }
+.hdr-chip {
+  font-size: .6rem; color: var(--tx); letter-spacing: 2px;
+  border: 1px solid var(--border); padding: 4px 12px;
+  background: var(--glass);
+}
+.hdr-chip strong { color: var(--g); display: block; font-size: .8rem; font-family: 'Orbitron', sans-serif; }
+.online {
+  display: flex; align-items: center; gap: 8px;
+  font-size: .68rem; letter-spacing: 3px;
+  border: 1px solid var(--g); padding: 8px 16px;
+  background: rgba(0,255,65,.06);
+  box-shadow: 0 0 16px rgba(0,255,65,.2), inset 0 0 12px rgba(0,255,65,.05);
+}
+.pulse {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--g); box-shadow: 0 0 10px var(--g);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.3;transform:scale(.8)} }
+
+/* ── NAV TABS ── */
+.nav-tabs {
+  position: sticky; top: 57px; z-index: 400;
+  display: flex;
+  background: rgba(5,5,5,.85);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 32px;
+}
+.nav-tab {
+  font-size: .62rem; letter-spacing: 2px; padding: 11px 20px;
+  color: var(--tx); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all .2s; white-space: nowrap;
+}
+.nav-tab:hover { color: var(--g); }
+.nav-tab.active {
+  color: var(--g);
+  border-bottom: 2px solid var(--g);
+  background: rgba(0,255,65,.04);
+}
+
+/* ── SECTION ── */
+.section { display: none; animation: fadeUp .35s ease; }
+.section.active { display: block; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+
+/* ── BENTO GRID ── */
+.bento {
+  position: relative; z-index: 10;
+  max-width: 1280px; margin: 32px auto;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: minmax(80px, auto);
+  gap: 14px;
+}
+
+/* ── GLASS TILE ── */
+.tile {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  position: relative; overflow: hidden;
+  backdrop-filter: blur(24px);
+  transition: border-color .3s, box-shadow .3s;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.tile::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(0,255,65,.04) 0%, transparent 60%);
+  border-radius: inherit; pointer-events: none;
+}
+.tile::after {
+  content: "";
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0,255,65,.4), transparent);
+  opacity: .6;
+}
+.tile:hover {
+  border-color: rgba(0,255,65,.35);
+  box-shadow: 0 0 30px rgba(0,255,65,.08), 0 8px 32px rgba(0,0,0,.4);
+}
+.tile.active-glow {
+  border-color: rgba(0,255,65,.5);
+  box-shadow: 0 0 40px rgba(0,255,65,.15), inset 0 0 20px rgba(0,255,65,.03);
+}
+
+/* TILE SPAN HELPERS */
+.c1  { grid-column: span 1; }
+.c2  { grid-column: span 2; }
+.c3  { grid-column: span 3; }
+.c4  { grid-column: span 4; }
+.c5  { grid-column: span 5; }
+.c6  { grid-column: span 6; }
+.c7  { grid-column: span 7; }
+.c8  { grid-column: span 8; }
+.c12 { grid-column: span 12; }
+.r1  { grid-row: span 1; }
+.r2  { grid-row: span 2; }
+.r3  { grid-row: span 3; }
+.r4  { grid-row: span 4; }
+
+/* ── TILE LABEL ── */
+.tile-label {
+  font-family: 'Orbitron', sans-serif;
+  font-size: .6rem; letter-spacing: 3px;
+  color: var(--g); margin-bottom: 18px;
+  text-transform: uppercase;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.tile-badge {
+  font-size: .55rem; color: var(--tx);
+  border: 1px solid var(--border); padding: 2px 8px;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 1px;
+}
+
+/* ── STAT TILE ── */
+.stat-val {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 2.4rem; font-weight: 700;
+  color: var(--g);
+  text-shadow: 0 0 20px var(--g);
+  line-height: 1;
+}
+.stat-lbl {
+  font-size: .58rem; color: var(--tx);
+  letter-spacing: 2px; margin-top: 8px;
+  text-transform: uppercase;
+}
+.stat-delta {
+  font-size: .65rem; color: var(--dg);
+  margin-top: 6px; letter-spacing: 1px;
+}
+
+/* ── THREAT LEVEL ── */
+.threat-ring {
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  border: 2px solid var(--r);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; margin: 0 auto 14px;
+  box-shadow: 0 0 20px rgba(255,0,60,.3), inset 0 0 20px rgba(255,0,60,.05);
+  animation: threatPulse 2s ease-in-out infinite;
+}
+@keyframes threatPulse {
+  0%,100% { box-shadow: 0 0 20px rgba(255,0,60,.3), inset 0 0 20px rgba(255,0,60,.05); }
+  50%     { box-shadow: 0 0 40px rgba(255,0,60,.6), inset 0 0 30px rgba(255,0,60,.1); }
+}
+.threat-ring.safe {
+  border-color: var(--g);
+  box-shadow: 0 0 20px rgba(0,255,65,.3), inset 0 0 20px rgba(0,255,65,.05);
+  animation: safePulse 3s ease-in-out infinite;
+}
+@keyframes safePulse {
+  0%,100% { box-shadow: 0 0 20px rgba(0,255,65,.3); }
+  50%     { box-shadow: 0 0 40px rgba(0,255,65,.5); }
+}
+.threat-icon { font-size: 1.8rem; }
+.threat-label {
+  font-family: 'Orbitron', sans-serif;
+  font-size: .65rem; letter-spacing: 3px;
+  text-align: center; color: var(--r);
+}
+.threat-ring.safe + .threat-label { color: var(--g); }
+
+/* ── ASSET MONITOR ── */
+.asset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.asset-item {
+  background: rgba(0,0,0,.3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex; align-items: center; gap: 10px;
+  transition: all .5s ease;
+  cursor: pointer;
+}
+.asset-item.breach {
+  border-color: rgba(255,0,60,.4);
+  background: rgba(255,0,60,.06);
+  animation: breachFlash 1.5s ease-in-out infinite;
+}
+.asset-item.secure {
+  border-color: rgba(0,255,65,.4);
+  background: rgba(0,255,65,.04);
+  animation: none;
+}
+@keyframes breachFlash {
+  0%,100% { opacity: 1; }
+  50%     { opacity: .6; }
+}
+.asset-icon {
+  font-size: 1.4rem;
+  filter: drop-shadow(0 0 6px currentColor);
+  transition: all .5s;
+}
+.asset-item.breach .asset-icon { color: var(--r); }
+.asset-item.secure .asset-icon { color: var(--g); }
+.asset-name { font-size: .72rem; color: var(--tb); }
+.asset-status {
+  font-size: .58rem; letter-spacing: 1px; margin-top: 3px;
+}
+.asset-item.breach .asset-status { color: var(--r); }
+.asset-item.secure .asset-status { color: var(--g); }
+.asset-fix-btn {
+  margin-left: auto; font-size: .55rem; letter-spacing: 1px;
+  padding: 3px 10px;
+  border: 1px solid var(--r); color: var(--r);
+  background: transparent; cursor: pointer;
+  font-family: 'Share Tech Mono', monospace;
+  transition: all .2s; border-radius: 3px;
+}
+.asset-fix-btn:hover { background: var(--r); color: #000; }
+.asset-item.secure .asset-fix-btn {
+  border-color: var(--g); color: var(--g); cursor: default;
+}
+.asset-item.secure .asset-fix-btn:hover { background: transparent; color: var(--g); }
+
+/* ── TERMINAL ── */
+.terminal-wrap {
+  background: rgba(0,0,0,.5);
+  border: 1px solid var(--border);
+  border-radius: 6px; overflow: hidden;
+  height: 100%;
+}
+.t-bar {
+  background: rgba(0,0,0,.6);
+  padding: 8px 14px;
+  display: flex; align-items: center; gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.td { width: 10px; height: 10px; border-radius: 50%; }
+.td.r { background: #ff5f57; }
+.td.y { background: #febc2e; }
+.td.g { background: #28c840; }
+.t-title { font-size: .62rem; color: var(--tx); letter-spacing: 2px; margin-left: 6px; }
+.t-clear {
+  margin-left: auto; font-size: .58rem; color: var(--tx);
+  cursor: pointer; letter-spacing: 1px;
+  transition: color .2s;
+}
+.t-clear:hover { color: var(--g); }
+.t-body {
+  padding: 14px 18px;
+  font-size: .73rem; line-height: 1.9;
+  height: calc(100% - 36px);
+  overflow-y: auto;
+  color: var(--dg);
+}
+.t-body::-webkit-scrollbar { width: 3px; }
+.t-body::-webkit-scrollbar-track { background: transparent; }
+.t-body::-webkit-scrollbar-thumb { background: var(--border); }
+.tl-cmd::before  { content: "❯ "; color: var(--g); }
+.tl-ok::before   { content: "  ✓ "; color: var(--g); }
+.tl-warn::before { content: "  ⚠ "; color: var(--y); }
+.tl-err::before  { content: "  ✗ "; color: var(--r); }
+.tl-info         { color: var(--tx); padding-left: 14px; }
+.tl-cmd  { color: var(--g); }
+.tl-ok   { color: var(--dg); }
+.tl-warn { color: var(--y); }
+.tl-err  { color: var(--r); }
+.cursor {
+  display: inline-block; width: 8px; height: 14px;
+  background: var(--g); margin-left: 2px;
+  animation: blink .8s steps(1) infinite;
+  vertical-align: middle;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ── TICKER ── */
+.ticker-wrap {
+  overflow: hidden; position: relative; z-index: 10;
+  border-top: 1px solid rgba(255,0,60,.15);
+  border-bottom: 1px solid rgba(255,0,60,.15);
+  padding: 8px 0;
+  background: linear-gradient(90deg, transparent, rgba(255,0,60,.04), transparent);
+}
+.ticker-inner {
+  display: flex; align-items: center; gap: 0;
+  white-space: nowrap;
+  animation: tickerScroll 35s linear infinite;
+}
+@keyframes tickerScroll {
+  from { transform: translateX(100vw); }
+  to   { transform: translateX(-100%); }
+}
+.ticker-tag {
+  font-size: .6rem; color: var(--r); letter-spacing: 3px;
+  border: 1px solid var(--r); padding: 2px 10px; margin-right: 20px;
+  box-shadow: 0 0 8px rgba(255,0,60,.3); flex-shrink: 0;
+}
+.ticker-text { font-size: .65rem; color: rgba(255,0,60,.55); letter-spacing: 2px; }
+
+/* ── TASKS ── */
+.task-row {
+  display: grid; grid-template-columns: 1fr auto auto;
+  align-items: center; gap: 12px;
+  padding: 13px 0; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background .2s;
+}
+.task-row:last-child { border-bottom: none; }
+.task-row:hover { background: rgba(0,255,65,.025); margin: 0 -24px; padding: 13px 24px; }
+.task-name { color: var(--tb); font-size: .85rem; }
+.task-desc { color: var(--tx); font-size: .68rem; margin-top: 3px; }
+.diff {
+  font-size: .58rem; padding: 3px 10px;
+  letter-spacing: 1px; font-weight: bold; white-space: nowrap;
+  border-radius: 3px;
+}
+.easy   { background: rgba(0,255,65,.07);  color: var(--g); border: 1px solid rgba(0,255,65,.35); }
+.medium { background: rgba(255,215,0,.07); color: var(--y); border: 1px solid rgba(255,215,0,.35); }
+.hard   { background: rgba(255,0,60,.07);  color: var(--r); border: 1px solid rgba(255,0,60,.35); }
+.pts { font-family: 'Orbitron', sans-serif; font-size: .75rem; color: var(--g); white-space: nowrap; }
+.task-detail {
+  display: none; margin: 0 -24px;
+  padding: 14px 24px; font-size: .72rem;
+  color: var(--tx); line-height: 1.9;
+  background: rgba(0,255,65,.025);
+  border-bottom: 1px solid var(--border);
+}
+.task-detail.open { display: block; }
+.task-detail code {
+  color: var(--g); background: rgba(0,255,65,.08);
+  padding: 1px 6px; border-radius: 2px;
+}
+
+/* ── ENDPOINT ROWS ── */
+.ep {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+  text-decoration: none; transition: background .2s;
+}
+.ep:last-child { border-bottom: none; }
+.ep:hover { background: rgba(0,255,65,.025); margin: 0 -24px; padding: 10px 24px; }
+.meth {
+  font-size: .56rem; padding: 3px 7px; font-weight: bold;
+  min-width: 40px; text-align: center; letter-spacing: 1px; border-radius: 3px;
+}
+.get  { background: rgba(0,255,65,.1);  color: var(--g); border: 1px solid rgba(0,255,65,.3); }
+.post { background: rgba(255,215,0,.1); color: var(--y); border: 1px solid rgba(255,215,0,.3); }
+.ep-path { color: var(--tb); font-size: .8rem; flex: 1; }
+.ep-desc { color: var(--tx); font-size: .68rem; }
+.ep-arr  { color: var(--border); font-size: .75rem; transition: color .2s; }
+.ep:hover .ep-arr { color: var(--g); }
+
+/* ── LIVE TESTER ── */
+.form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.form-label { font-size: .58rem; color: var(--tx); letter-spacing: 2px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.fsel {
+  background: rgba(0,0,0,.5); border: 1px solid var(--border);
+  color: var(--g); padding: 9px 12px;
+  font-family: 'Share Tech Mono', monospace; font-size: .76rem;
+  outline: none; transition: border-color .2s; border-radius: 3px;
+}
+.fsel:focus { border-color: var(--g); box-shadow: 0 0 10px rgba(0,255,65,.1); }
+.fsel option { background: #050505; }
+.btn-run {
+  font-family: 'Orbitron', sans-serif; font-size: .62rem;
+  letter-spacing: 2px; padding: 10px 20px;
+  border: 1px solid var(--g); color: #000; background: var(--g);
+  cursor: pointer; transition: all .2s; border-radius: 3px; white-space: nowrap;
+}
+.btn-run:hover { background: transparent; color: var(--g); box-shadow: 0 0 20px rgba(0,255,65,.3); }
+.btn-run:disabled { opacity: .4; cursor: not-allowed; }
+.res-lbl { font-size: .56rem; color: var(--tx); letter-spacing: 2px; margin-bottom: 5px; margin-top: 14px; }
+.res-box {
+  background: rgba(0,0,0,.5); border: 1px solid var(--border);
+  padding: 12px 14px; font-size: .7rem; color: var(--dg);
+  min-height: 52px; line-height: 1.8; white-space: pre-wrap;
+  max-height: 160px; overflow-y: auto; border-radius: 3px;
+}
+.res-box.ok  { border-color: rgba(0,255,65,.3); color: var(--g); }
+.res-box.err { border-color: rgba(255,0,60,.3); color: var(--r); }
+
+/* ── SCOREBOARD ── */
+.score-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+.score-tile {
+  background: rgba(0,0,0,.3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 20px; text-align: center;
+  transition: all .4s;
+}
+.score-tile.done { border-color: rgba(0,255,65,.4); box-shadow: 0 0 20px rgba(0,255,65,.08); }
+.score-tile.fail { border-color: rgba(255,0,60,.3); }
+.s-task  { font-size: .6rem; color: var(--tx); letter-spacing: 2px; margin-bottom: 10px; }
+.s-val   { font-family: 'Orbitron', sans-serif; font-size: 2rem; font-weight: 700; color: var(--g); text-shadow: 0 0 20px var(--g); }
+.s-bar-w { margin-top: 10px; background: rgba(0,255,65,.08); height: 3px; border-radius: 2px; }
+.s-bar   { height: 100%; background: var(--g); border-radius: 2px; transition: width 1.2s ease; box-shadow: 0 0 6px var(--g); }
+.s-status{ font-size: .58rem; color: var(--tx); letter-spacing: 2px; margin-top: 8px; }
+
+/* ── CTA BUTTONS ── */
+.btn-p {
+  font-family: 'Orbitron', sans-serif; font-size: .7rem; letter-spacing: 3px;
+  padding: 13px 40px; border: 1px solid var(--g);
+  color: #000; background: var(--g); text-decoration: none;
+  transition: all .3s; border-radius: 3px;
+  box-shadow: 0 0 25px rgba(0,255,65,.35);
+}
+.btn-p:hover { background: transparent; color: var(--g); box-shadow: 0 0 40px rgba(0,255,65,.5); }
+.btn-s {
+  font-family: 'Orbitron', sans-serif; font-size: .7rem; letter-spacing: 3px;
+  padding: 13px 40px; border: 1px solid var(--border);
+  color: var(--tx); background: transparent; text-decoration: none;
+  transition: all .3s; border-radius: 3px;
+}
+.btn-s:hover { border-color: var(--g); color: var(--g); }
+.cta-row { display: flex; gap: 12px; justify-content: center; padding: 20px 0 10px; }
+
+/* ── FOOTER ── */
+footer {
+  position: relative; z-index: 10; text-align: center;
+  padding: 20px; border-top: 1px solid var(--border);
+  color: #222f22; font-size: .65rem; letter-spacing: 3px;
+}
+
+/* ── TOAST ── */
+.toast {
+  position: fixed; bottom: 28px; right: 28px; z-index: 9998;
+  background: rgba(5,5,5,.95); border: 1px solid var(--g); color: var(--g);
+  padding: 11px 22px; font-size: .7rem; letter-spacing: 2px;
+  box-shadow: 0 0 20px rgba(0,255,65,.3); border-radius: 4px;
+  transform: translateY(80px); opacity: 0; transition: all .3s;
+}
+.toast.show { transform: none; opacity: 1; }
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  .bento { grid-template-columns: repeat(6,1fr); }
+  .c8 { grid-column: span 6; }
+  .c7 { grid-column: span 6; }
+  .c5 { grid-column: span 6; }
+  .c4 { grid-column: span 6; }
+  .c3 { grid-column: span 6; }
+  header { padding: 12px 16px; }
+}
+@media(max-width:600px){
+  .bento { grid-template-columns: 1fr; padding: 0 14px; }
+  [class*="c"] { grid-column: span 1 !important; }
+  .score-grid { grid-template-columns: 1fr; }
+  .form-row { grid-template-columns: 1fr; }
+  .asset-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- LAYERS -->
+<div class="grid-bg"></div>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="logo">SENTINEL<em>_</em>ENV</div>
+    <div class="logo-sub">SECURITY OPERATIONS CENTER · OPENENV COMPLIANT</div>
+  </div>
+  <div class="hdr-right">
+    <div class="hdr-chip"><strong>3</strong>TASKS</div>
+    <div class="hdr-chip"><strong>v1.0</strong>BUILD</div>
+    <div class="hdr-chip"><strong id="uptime">0s</strong>UPTIME</div>
+    <div class="online"><div class="pulse"></div>SYSTEMS ONLINE</div>
+  </div>
+</header>
+
+<!-- NAV -->
+<div class="nav-tabs">
+  <div class="nav-tab active" onclick="showTab('overview')">// SOC OVERVIEW</div>
+  <div class="nav-tab" onclick="showTab('assets')">// ASSET MONITOR</div>
+  <div class="nav-tab" onclick="showTab('tasks')">// MISSION TASKS</div>
+  <div class="nav-tab" onclick="showTab('api')">// API CONSOLE</div>
+  <div class="nav-tab" onclick="showTab('tester')">// LIVE TESTER</div>
+  <div class="nav-tab" onclick="showTab('scores')">// SCOREBOARD</div>
+</div>
+
+<!-- ══════════ SOC OVERVIEW ══════════ -->
+<div class="section active" id="tab-overview">
+
+  <!-- THREAT TICKER -->
+  <div class="ticker-wrap">
+    <div class="ticker-inner">
+      <span class="ticker-tag">⚠ LIVE THREATS</span>
+      <span class="ticker-text">S3 BUCKET s3-vault — PUBLIC ACCESS ENABLED · PII DATA EXPOSED &nbsp;|&nbsp; IAM USER user-dev-01 — ADMIN PRIVILEGES VIOLATION &nbsp;|&nbsp; PORT 22 OPEN — BRUTE FORCE ATTACK DETECTED ON web-server &nbsp;|&nbsp; COMPLIANCE ALERT — UNENCRYPTED STORAGE &nbsp;|&nbsp; FIREWALL MISCONFIGURATION DETECTED &nbsp;|&nbsp;</span>
+    </div>
+  </div>
+
+  <div class="bento">
+
+    <!-- HERO TITLE -->
+    <div class="tile c8 r2" id="hero-tile">
+      <div class="tile-label">// Environment Status<span class="tile-badge">OPENENV v1.0</span></div>
+      <div style="padding-top:10px">
+        <div style="font-family:'Orbitron',sans-serif;font-size:clamp(1.8rem,4vw,3.2rem);font-weight:900;color:var(--g);text-shadow:0 0 40px var(--g),0 0 80px rgba(0,255,65,.2);letter-spacing:6px;line-height:1.1">
+          SENTINEL<span style="color:var(--r)">_</span>ENV
+        </div>
+        <div style="color:var(--tx);font-size:.78rem;letter-spacing:3px;margin-top:12px;max-width:480px">
+          AI-POWERED CYBERSECURITY ENVIRONMENT FOR TRAINING AGENTS ON REAL-WORLD CLOUD SECURITY TASKS
+        </div>
+        <div style="margin-top:18px;font-size:.72rem;color:var(--dg);min-height:20px">
+          <span style="color:var(--g)">root@sentinel:~$ </span><span id="tw-text"></span><span class="cursor"></span>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:22px;flex-wrap:wrap">
+          <a href="#" class="btn-p" onclick="showTab('tester');return false">LAUNCH TESTER</a>
+          <a href="/docs" class="btn-s">API DOCS</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- THREAT LEVEL -->
+    <div class="tile c4 r2" style="text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <div class="tile-label" style="justify-content:center">// Threat Level</div>
+      <div class="threat-ring" id="threat-ring">
+        <span class="threat-icon">⚠</span>
+      </div>
+      <div class="threat-label" id="threat-label">ACTIVE BREACH</div>
+      <div style="font-size:.6rem;color:var(--tx);margin-top:10px;letter-spacing:2px" id="threat-sub">3 INCIDENTS OPEN</div>
+    </div>
+
+    <!-- STAT: TASKS -->
+    <div class="tile c3 r1">
+      <div class="tile-label">// Tasks</div>
+      <div class="stat-val">3</div>
+      <div class="stat-lbl">Active Tasks</div>
+      <div class="stat-delta">↑ easy · medium · hard</div>
+    </div>
+
+    <!-- STAT: REWARD -->
+    <div class="tile c3 r1">
+      <div class="tile-label">// Max Score</div>
+      <div class="stat-val">1.0</div>
+      <div class="stat-lbl">Per Task</div>
+      <div class="stat-delta">↑ 3.00 total possible</div>
+    </div>
+
+    <!-- STAT: PORT -->
+    <div class="tile c3 r1">
+      <div class="tile-label">// API Port</div>
+      <div class="stat-val" style="font-size:1.6rem">7860</div>
+      <div class="stat-lbl">REST Endpoint</div>
+      <div class="stat-delta" style="color:var(--g)">↑ LIVE</div>
+    </div>
+
+    <!-- STAT: SPEC -->
+    <div class="tile c3 r1">
+      <div class="tile-label">// Spec</div>
+      <div class="stat-val" style="font-size:1.4rem">OE</div>
+      <div class="stat-lbl">OpenEnv</div>
+      <div class="stat-delta">↑ validated ✓</div>
+    </div>
+
+    <!-- AGENT TERMINAL -->
+    <div class="tile c12 r3" style="padding:0">
+      <div class="tile-label" style="padding:20px 24px 0;margin-bottom:0">
+        // Agent Terminal
+        <span class="tile-badge">LIVE LOG</span>
+      </div>
+      <div class="terminal-wrap" style="border:none;border-radius:0;height:220px">
+        <div class="t-bar">
+          <div class="td r"></div><div class="td y"></div><div class="td g"></div>
+          <div class="t-title">sentinel@env:~</div>
+          <span class="t-clear" onclick="clearTerminal()">CLEAR</span>
+        </div>
+        <div class="t-body" id="main-terminal">
+          <div class="tl-cmd">openenv validate sentinel_env</div>
+          <div class="tl-ok">Environment schema valid</div>
+          <div class="tl-ok">3 tasks registered (easy · medium · hard)</div>
+          <div class="tl-ok">REST API active on :7860</div>
+          <div class="tl-ok">Docker image built successfully</div>
+          <div class="tl-cmd">python inference.py</div>
+          <div class="tl-ok">easy-lockdown &nbsp;&nbsp; 1.00 &nbsp;██████████</div>
+          <div class="tl-ok">medium-access &nbsp; 1.00 &nbsp;██████████</div>
+          <div class="tl-ok">hard-breach &nbsp;&nbsp;&nbsp; 1.00 &nbsp;██████████</div>
+          <div class="tl-ok">Total: 3.00 / 3.00 — All scores valid ✓</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ ASSET MONITOR ══════════ -->
+<div class="section" id="tab-assets">
+  <div class="bento">
+
+    <div class="tile c12 r1" style="padding:16px 24px">
+      <div style="font-size:.65rem;color:var(--tx);letter-spacing:3px">
+        // LIVE ASSET MONITOR — Click an asset to simulate remediation
+      </div>
+    </div>
+
+    <!-- S3 BUCKET -->
+    <div class="tile c4 r2">
+      <div class="tile-label">// Storage Assets</div>
+      <div class="asset-item breach" id="asset-s3" onclick="remediateAsset('s3')">
+        <span class="asset-icon">🪣</span>
+        <div>
+          <div class="asset-name">s3-vault</div>
+          <div class="asset-status" id="s3-status">⚠ PUBLIC — PII EXPOSED</div>
+        </div>
+        <button class="asset-fix-btn" id="s3-btn" onclick="event.stopPropagation();remediateAsset('s3')">FIX</button>
+      </div>
+    </div>
+
+    <!-- IAM USER -->
+    <div class="tile c4 r2">
+      <div class="tile-label">// IAM Assets</div>
+      <div class="asset-item breach" id="asset-iam" onclick="remediateAsset('iam')">
+        <span class="asset-icon">👤</span>
+        <div>
+          <div class="asset-name">user-dev-01</div>
+          <div class="asset-status" id="iam-status">⚠ ADMIN ACCESS — VIOLATION</div>
+        </div>
+        <button class="asset-fix-btn" id="iam-btn" onclick="event.stopPropagation();remediateAsset('iam')">FIX</button>
+      </div>
+    </div>
+
+    <!-- FIREWALL -->
+    <div class="tile c4 r2">
+      <div class="tile-label">// Firewall Assets</div>
+      <div class="asset-item breach" id="asset-fw" onclick="remediateAsset('fw')">
+        <span class="asset-icon">🔥</span>
+        <div>
+          <div class="asset-name">web-server</div>
+          <div class="asset-status" id="fw-status">⚠ PORT 22 OPEN</div>
+        </div>
+        <button class="asset-fix-btn" id="fw-btn" onclick="event.stopPropagation();remediateAsset('fw')">FIX</button>
+      </div>
+      <div class="asset-item breach" id="asset-ip" style="margin-top:10px" onclick="remediateAsset('ip')">
+        <span class="asset-icon">🌐</span>
+        <div>
+          <div class="asset-name">attacker-ip</div>
+          <div class="asset-status" id="ip-status">⚠ BRUTE FORCE ACTIVE</div>
+        </div>
+        <button class="asset-fix-btn" id="ip-btn" onclick="event.stopPropagation();remediateAsset('ip')">BLOCK</button>
+      </div>
+    </div>
+
+    <!-- ASSET TERMINAL LOG -->
+    <div class="tile c12 r3" style="padding:0">
+      <div class="tile-label" style="padding:20px 24px 0;margin-bottom:0">
+        // Remediation Log
+        <span class="tile-badge">REAL-TIME</span>
+      </div>
+      <div class="terminal-wrap" style="border:none;border-radius:0;height:200px">
+        <div class="t-bar">
+          <div class="td r"></div><div class="td y"></div><div class="td g"></div>
+          <div class="t-title">asset-monitor@sentinel</div>
+          <span class="t-clear" onclick="clearAssetLog()">CLEAR</span>
+        </div>
+        <div class="t-body" id="asset-log">
+          <div class="tl-warn">3 assets in BREACH state — remediation required</div>
+          <div class="tl-info">Click FIX or BLOCK on any asset above to remediate</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ MISSION TASKS ══════════ -->
+<div class="section" id="tab-tasks">
+  <div class="bento">
+    <div class="tile c12">
+      <div class="tile-label">// Mission Tasks<span class="tile-badge">3 ACTIVE — CLICK TO EXPAND</span></div>
+
+      <div class="task-row" onclick="toggleTask('t1')">
+        <div><div class="task-name">easy-lockdown</div><div class="task-desc">Secure a public S3 bucket containing PII data</div></div>
+        <div class="diff easy">EASY</div>
+        <div class="pts">1.0 pts &nbsp;<span id="t1-arr" style="color:var(--tx)">▼</span></div>
+      </div>
+      <div class="task-detail" id="t1">
+        <div><strong style="color:var(--g)">Objective:</strong> S3 bucket s3-vault is publicly exposed with PII. Revoke public access immediately.</div>
+        <div><strong style="color:var(--g)">Action:</strong> <code>command="lockdown"</code> <code>target_id="s3-vault"</code></div>
+        <div><strong style="color:var(--g)">Incremental:</strong> <code>command="scan"</code> → +0.1 reward for investigating first</div>
+        <div><strong style="color:var(--g)">Reward:</strong> +1.0 on success · +0.1 for scan · -0.1 per wrong action</div>
+        <div><strong style="color:var(--g)">Success:</strong> bucket status changes from <code>public</code> → <code>private</code></div>
+      </div>
+
+      <div class="task-row" onclick="toggleTask('t2')">
+        <div><div class="task-name">medium-access</div><div class="task-desc">Enforce least-privilege — revoke IAM admin rights</div></div>
+        <div class="diff medium">MEDIUM</div>
+        <div class="pts">1.0 pts &nbsp;<span id="t2-arr" style="color:var(--tx)">▼</span></div>
+      </div>
+      <div class="task-detail" id="t2">
+        <div><strong style="color:var(--g)">Objective:</strong> IAM user user-dev-01 has full admin access violating least-privilege policy.</div>
+        <div><strong style="color:var(--g)">Action:</strong> <code>command="revoke_admin"</code> <code>target_id="user-dev-01"</code></div>
+        <div><strong style="color:var(--g)">Incremental:</strong> <code>command="audit"</code> → +0.1 reward for auditing first</div>
+        <div><strong style="color:var(--g)">Reward:</strong> +1.0 on success · +0.1 for audit · -0.1 per wrong action</div>
+        <div><strong style="color:var(--g)">Success:</strong> user role changes from <code>admin_access</code> → <code>read_only</code></div>
+      </div>
+
+      <div class="task-row" onclick="toggleTask('t3')">
+        <div><div class="task-name">hard-breach</div><div class="task-desc">Two-step incident response — block IP then close port 22</div></div>
+        <div class="diff hard">HARD</div>
+        <div class="pts">1.0 pts &nbsp;<span id="t3-arr" style="color:var(--tx)">▼</span></div>
+      </div>
+      <div class="task-detail" id="t3">
+        <div><strong style="color:var(--g)">Objective:</strong> Active brute force attack on port 22. Must block attacker IP then close the port.</div>
+        <div><strong style="color:var(--g)">Step 1:</strong> <code>command="block_ip"</code> <code>target_id="attacker-ip"</code> → +0.5</div>
+        <div><strong style="color:var(--g)">Step 2:</strong> <code>command="close_port"</code> <code>target_id="web-server"</code> → +0.5</div>
+        <div><strong style="color:var(--g)">Incremental:</strong> <code>command="investigate"</code> → +0.1 for prior investigation</div>
+        <div><strong style="color:var(--g)">Note:</strong> Port cannot be closed before IP is blocked — order matters.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ API CONSOLE ══════════ -->
+<div class="section" id="tab-api">
+  <div class="bento">
+    <div class="tile c6">
+      <div class="tile-label">// API Endpoints<span class="tile-badge">6 ROUTES</span></div>
+      <a class="ep" href="/docs"><span class="meth get">GET</span><span class="ep-path">/docs</span><span class="ep-desc">Interactive Console</span><span class="ep-arr">→</span></a>
+      <a class="ep" href="/health"><span class="meth get">GET</span><span class="ep-path">/health</span><span class="ep-desc">System Health</span><span class="ep-arr">→</span></a>
+      <a class="ep" href="/metadata"><span class="meth get">GET</span><span class="ep-path">/metadata</span><span class="ep-desc">Env Metadata</span><span class="ep-arr">→</span></a>
+      <a class="ep" href="/state"><span class="meth get">GET</span><span class="ep-path">/state</span><span class="ep-desc">Current State</span><span class="ep-arr">→</span></a>
+      <div class="ep"><span class="meth post">POST</span><span class="ep-path">/reset</span><span class="ep-desc">Reset Episode</span><span class="ep-arr">→</span></div>
+      <div class="ep"><span class="meth post">POST</span><span class="ep-path">/step</span><span class="ep-desc">Execute Action</span><span class="ep-arr">→</span></div>
+    </div>
+    <div class="tile c6">
+      <div class="tile-label">// Quick Reference</div>
+      <div style="font-size:.72rem;line-height:2;color:var(--dg)">
+        <div class="tl-cmd" style="font-size:.68rem">POST /reset</div>
+        <div class="tl-info">{"task_id": "easy-lockdown"}</div>
+        <div class="tl-cmd" style="font-size:.68rem">POST /step</div>
+        <div class="tl-info">{"command": "lockdown", "target_id": "s3-vault"}</div>
+        <div class="tl-cmd" style="font-size:.68rem">GET /state</div>
+        <div class="tl-info">→ returns full episode state</div>
+        <div class="tl-cmd" style="font-size:.68rem">GET /metadata</div>
+        <div class="tl-info">→ env info + current task</div>
+      </div>
+    </div>
+    <div class="tile c12" style="text-align:center;padding:20px">
+      <a href="/docs" class="btn-p">OPEN SWAGGER UI</a>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ LIVE TESTER ══════════ -->
+<div class="section" id="tab-tester">
+  <div class="bento">
+
+    <div class="tile c6">
+      <div class="tile-label">// Reset Environment</div>
+      <div class="form-group">
+        <div class="form-label">TASK ID</div>
+        <select class="fsel" id="sel-task">
+          <option value="easy-lockdown">easy-lockdown</option>
+          <option value="medium-access">medium-access</option>
+          <option value="hard-breach">hard-breach</option>
+        </select>
+      </div>
+      <button class="btn-run" onclick="doReset()" style="width:100%">RESET ENVIRONMENT</button>
+      <div class="res-lbl">RESET RESPONSE</div>
+      <div class="res-box" id="reset-out">// Click RESET ENVIRONMENT to initialize...</div>
+    </div>
+
+    <div class="tile c6">
+      <div class="tile-label">// Execute Action</div>
+      <div class="form-row">
+        <div class="form-group">
+          <div class="form-label">COMMAND</div>
+          <select class="fsel" id="sel-cmd">
+            <option value="lockdown">lockdown</option>
+            <option value="revoke_admin">revoke_admin</option>
+            <option value="block_ip">block_ip</option>
+            <option value="close_port">close_port</option>
+            <option value="scan">scan</option>
+            <option value="audit">audit</option>
+            <option value="investigate">investigate</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">TARGET ID</div>
+          <select class="fsel" id="sel-target">
+            <option value="s3-vault">s3-vault</option>
+            <option value="user-dev-01">user-dev-01</option>
+            <option value="attacker-ip">attacker-ip</option>
+            <option value="web-server">web-server</option>
+          </select>
+        </div>
+        <button class="btn-run" id="btn-step" onclick="doStep()" disabled>EXEC</button>
+      </div>
+      <div class="res-lbl">STEP RESPONSE</div>
+      <div class="res-box" id="step-out">// Reset first...</div>
+    </div>
+
+    <!-- SESSION LOG -->
+    <div class="tile c12 r3" style="padding:0">
+      <div class="tile-label" style="padding:20px 24px 0;margin-bottom:0">
+        // Session Log
+        <span class="tile-badge">LIVE</span>
+      </div>
+      <div class="terminal-wrap" style="border:none;border-radius:0;height:200px">
+        <div class="t-bar">
+          <div class="td r"></div><div class="td y"></div><div class="td g"></div>
+          <div class="t-title">live-session@sentinel</div>
+          <span class="t-clear" onclick="clearSessLog()">CLEAR</span>
+        </div>
+        <div class="t-body" id="sess-log"><div class="tl-info">Waiting for commands...</div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ SCOREBOARD ══════════ -->
+<div class="section" id="tab-scores">
+  <div class="bento">
+    <div class="tile c12">
+      <div class="tile-label">// Auto Benchmark<span class="tile-badge">ALL TASKS</span></div>
+      <div class="score-grid" style="margin-bottom:20px">
+        <div class="score-tile" id="sc-easy"><div class="s-task">EASY-LOCKDOWN</div><div class="s-val" id="sv-easy">—</div><div class="s-bar-w"><div class="s-bar" id="sb-easy" style="width:0%"></div></div><div class="s-status" id="ss-easy">PENDING</div></div>
+        <div class="score-tile" id="sc-medium"><div class="s-task">MEDIUM-ACCESS</div><div class="s-val" id="sv-medium">—</div><div class="s-bar-w"><div class="s-bar" id="sb-medium" style="width:0%"></div></div><div class="s-status" id="ss-medium">PENDING</div></div>
+        <div class="score-tile" id="sc-hard"><div class="s-task">HARD-BREACH</div><div class="s-val" id="sv-hard">—</div><div class="s-bar-w"><div class="s-bar" id="sb-hard" style="width:0%"></div></div><div class="s-status" id="ss-hard">PENDING</div></div>
+      </div>
+      <div style="text-align:center">
+        <button class="btn-run" id="btn-bench" onclick="runBenchmark()" style="padding:13px 44px;font-size:.72rem">▶ START BENCHMARK</button>
+        <div style="margin-top:14px;font-size:.68rem;color:var(--tx)" id="bench-status">Ready — will run all 3 tasks automatically.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<footer>SENTINEL ENV v1.0 &nbsp;·&nbsp; OPENENV COMPLIANT &nbsp;·&nbsp; RUDRA PATEL &nbsp;·&nbsp; 2026</footer>
+
+<script>
+// ── TABS ──
+function showTab(id){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  ['overview','assets','tasks','api','tester','scores'].forEach((t,i)=>{
+    if(t===id)document.querySelectorAll('.nav-tab')[i].classList.add('active');
+  });
+}
+
+// ── TYPEWRITER ──
+const twLines=['sentinel init --task easy-lockdown','threat scan --target s3-vault',
+  'agent deploy --model llama-3-8b','inference run --all-tasks --score',
+  'openenv validate sentinel_env'];
+let tli=0,tci=0,erasing=false;
+const twEl=document.getElementById('tw-text');
+function type(){
+  if(!erasing){
+    if(tci<=twLines[tli].length){twEl.textContent=twLines[tli].substring(0,tci++);setTimeout(type,65);}
+    else{erasing=true;setTimeout(type,1800);}
+  } else {
+    if(tci>0){twEl.textContent=twLines[tli].substring(0,--tci);setTimeout(type,35);}
+    else{erasing=false;tli=(tli+1)%twLines.length;setTimeout(type,400);}
+  }
+}
+type();
+
+// ── UPTIME ──
+let ut=0;
+setInterval(()=>{
+  ut++;
+  const h=Math.floor(ut/3600),m=Math.floor((ut%3600)/60),s=ut%60;
+  document.getElementById('uptime').textContent=h?`${h}h${m}m`:m?`${m}m${s}s`:`${s}s`;
+},1000);
+
+// ── MAGNETIC 3D TILT ──
+document.querySelectorAll('.tile').forEach(tile=>{
+  tile.addEventListener('mousemove',e=>{
+    const r=tile.getBoundingClientRect();
+    const x=e.clientX-r.left,y=e.clientY-r.top;
+    const cx=r.width/2,cy=r.height/2;
+    const rx=((y-cy)/cy)*6;
+    const ry=((x-cx)/cx)*-6;
+    tile.style.transform=`perspective(800px) rotateX(${rx}deg) rotateY(${ry}deg) scale(1.01)`;
+  });
+  tile.addEventListener('mouseleave',()=>{
+    tile.style.transform='perspective(800px) rotateX(0) rotateY(0) scale(1)';
+    tile.style.transition='transform .5s ease';
+  });
+  tile.addEventListener('mouseenter',()=>{
+    tile.style.transition='transform .1s ease';
+  });
+});
+
+// ── TASK EXPAND ──
+function toggleTask(id){
+  const el=document.getElementById(id);
+  const ar=document.getElementById(id+'-arr');
+  el.classList.toggle('open');
+  ar.textContent=el.classList.contains('open')?'▲':'▼';
+}
+
+// ── TOAST ──
+function toast(msg,ok=true){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.style.borderColor=ok?'var(--g)':'var(--r)';
+  t.style.color=ok?'var(--g)':'var(--r)';
+  t.style.boxShadow=ok?'0 0 20px rgba(0,255,65,.3)':'0 0 20px rgba(255,0,60,.3)';
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2800);
+}
+
+// ── TERMINAL HELPERS ──
+function addLog(termId,cls,msg){
+  const t=document.getElementById(termId);
+  const d=document.createElement('div');
+  d.className=cls;d.textContent=msg;
+  t.appendChild(d);t.scrollTop=t.scrollHeight;
+}
+function clearTerminal(){document.getElementById('main-terminal').innerHTML='<div class="tl-info">Terminal cleared.</div>';}
+function clearAssetLog(){document.getElementById('asset-log').innerHTML='<div class="tl-info">Log cleared.</div>';}
+function clearSessLog(){document.getElementById('sess-log').innerHTML='<div class="tl-info">Log cleared.</div>';}
+
+// ── ASSET MONITOR ──
+const assetMap={
+  s3:{el:'asset-s3',stat:'s3-status',btn:'s3-btn',
+    breach:'⚠ PUBLIC — PII EXPOSED',secure:'✓ PRIVATE — SECURED',
+    logMsg:'S3 bucket s3-vault locked down — status: private'},
+  iam:{el:'asset-iam',stat:'iam-status',btn:'iam-btn',
+    breach:'⚠ ADMIN ACCESS — VIOLATION',secure:'✓ READ-ONLY — COMPLIANT',
+    logMsg:'IAM user-dev-01 revoked — role: read_only'},
+  fw:{el:'asset-fw',stat:'fw-status',btn:'fw-btn',
+    breach:'⚠ PORT 22 OPEN',secure:'✓ PORT 22 CLOSED',
+    logMsg:'Firewall web-server secured — port 22 closed'},
+  ip:{el:'asset-ip',stat:'ip-status',btn:'ip-btn',
+    breach:'⚠ BRUTE FORCE ACTIVE',secure:'✓ IP BLOCKED',
+    logMsg:'Attacker IP blocked — brute force stopped'},
+};
+let assetFixed={s3:false,iam:false,fw:false,ip:false};
+
+function remediateAsset(key){
+  if(assetFixed[key])return;
+  assetFixed[key]=true;
+  const m=assetMap[key];
+  const el=document.getElementById(m.el);
+  el.classList.remove('breach');el.classList.add('secure');
+  document.getElementById(m.stat).textContent=m.secure;
+  const btn=document.getElementById(m.btn);
+  btn.textContent='DONE';btn.style.pointerEvents='none';
+  addLog('asset-log','tl-ok',m.logMsg);
+  toast('Asset secured: '+key);
+  updateThreatLevel();
+}
+
+function updateThreatLevel(){
+  const fixed=Object.values(assetFixed).filter(Boolean).length;
+  const total=Object.keys(assetFixed).length;
+  const ring=document.getElementById('threat-ring');
+  const label=document.getElementById('threat-label');
+  const sub=document.getElementById('threat-sub');
+  if(fixed===total){
+    ring.classList.add('safe');
+    ring.querySelector('.threat-icon').textContent='🛡️';
+    label.textContent='ALL CLEAR';
+    label.style.color='var(--g)';
+    sub.textContent='ALL ASSETS SECURED';
+    toast('All systems secure!');
+  } else {
+    sub.textContent=(total-fixed)+' INCIDENT'+(total-fixed>1?'S':'')+' OPEN';
+  }
+}
+
+// ── LIVE TESTER ──
+async function doReset(){
+  const task=document.getElementById('sel-task').value;
+  const out=document.getElementById('reset-out');
+  out.className='res-box';out.textContent='Resetting...';
+  addLog('sess-log','tl-cmd',`POST /reset {"task_id":"${task}"}`);
+  try{
+    const r=await fetch('/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_id:task})});
+    const d=await r.json();
+    out.className='res-box ok';out.textContent=JSON.stringify(d,null,2);
+    document.getElementById('btn-step').disabled=false;
+    document.getElementById('step-out').textContent='// Ready — execute action.';
+    addLog('sess-log','tl-ok',`Reset OK → task: ${task}`);
+    toast('Environment reset');
+  }catch(e){
+    out.className='res-box err';out.textContent='Error: '+e.message;
+    addLog('sess-log','tl-err','Reset failed: '+e.message);
+    toast('Reset failed',false);
+  }
+}
+
+async function doStep(){
+  const cmd=document.getElementById('sel-cmd').value;
+  const tgt=document.getElementById('sel-target').value;
+  const out=document.getElementById('step-out');
+  out.className='res-box';out.textContent='Executing...';
+  addLog('sess-log','tl-cmd',`POST /step {"command":"${cmd}","target_id":"${tgt}"}`);
+  try{
+    const r=await fetch('/step',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd,target_id:tgt})});
+    const d=await r.json();
+    const ok=d.done||d.reward>0;
+    out.className='res-box '+(ok?'ok':'err');
+    out.textContent=JSON.stringify(d,null,2);
+    addLog('sess-log',d.done?'tl-ok':d.reward<0?'tl-err':'tl-warn',
+      `reward=${d.reward} done=${d.done} → ${d.observation?.terminal_output||''}`);
+    if(d.done)toast('Task complete! Reward: '+d.reward);
+    else if(d.reward<0)toast('Wrong action',false);
+    else toast('Reward: '+d.reward);
+  }catch(e){
+    out.className='res-box err';out.textContent='Error: '+e.message;
+    addLog('sess-log','tl-err','Step failed: '+e.message);
+    toast('Step failed',false);
+  }
+}
+
+// ── BENCHMARK ──
+const SOL={
+  'easy-lockdown':[{command:'lockdown',target_id:'s3-vault'}],
+  'medium-access':[{command:'revoke_admin',target_id:'user-dev-01'}],
+  'hard-breach':[{command:'block_ip',target_id:'attacker-ip'},{command:'close_port',target_id:'web-server'}],
+};
+
+async function runBenchmark(){
+  const btn=document.getElementById('btn-bench');
+  const status=document.getElementById('bench-status');
+  btn.disabled=true;btn.textContent='RUNNING...';
+  const keys=['easy','medium','hard'];
+  const tids=['easy-lockdown','medium-access','hard-breach'];
+  for(let i=0;i<3;i++){
+    const tid=tids[i],key=keys[i];
+    status.textContent=`Running ${tid}...`;
+    document.getElementById('sv-'+key).textContent='...';
+    try{
+      await fetch('/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task_id:tid})});
+      let tot=0,done=false;
+      for(const act of SOL[tid]){
+        const r=await fetch('/step',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(act)});
+        const d=await r.json();
+        tot+=Math.max(0,d.reward);done=d.done;
+      }
+      const sc=Math.min(1,Math.max(0,tot));
+      document.getElementById('sv-'+key).textContent=sc.toFixed(2);
+      document.getElementById('sb-'+key).style.width=(sc*100)+'%';
+      document.getElementById('ss-'+key).textContent=done?'COMPLETED':'PARTIAL';
+      document.getElementById('sc-'+key).className='score-tile '+(done?'done':'fail');
+    }catch(e){
+      document.getElementById('sv-'+key).textContent='ERR';
+      document.getElementById('ss-'+key).textContent='FAILED';
+    }
+    await new Promise(res=>setTimeout(res,700));
+  }
+  status.textContent='Benchmark complete!';
+  btn.disabled=false;btn.textContent='▶ RUN AGAIN';
+  toast('Benchmark complete!');
+}
+</script>
+</body>
+</html>
